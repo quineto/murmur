@@ -84,7 +84,13 @@ router.post('/murmur', async (req: Request, res: Response) => {
   try {
     const { caller } = await identifyCaller(phone);
     const parentId = ObjectId.isValid(parentIdRaw) ? new ObjectId(parentIdRaw) : null;
-    const { embedding, ...post } = await publishPost({ caller, wav: req.body, parentId });
+    const transcript = String(req.query.transcript || '').slice(0, 4000);
+    const { embedding, ...post } = await publishPost({
+      caller,
+      wav: req.body,
+      parentId,
+      transcript,
+    });
     res.json({ post, handle: caller.handle });
   } catch (err) {
     console.error('[feed] murmur failed:', err);

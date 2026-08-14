@@ -156,7 +156,11 @@ $('record').onclick = async () => {
     node.onaudioprocess = (e) => chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
     source.connect(node);
     node.connect(ctx.destination);
-    recorder = { stream, ctx, node, source, chunks };
+
+    // Transcribe locally in the browser. No API key, and the audio never leaves
+    // this machine to be recognized — only the resulting text is published.
+    const speech = startSpeech();
+    recorder = { stream, ctx, node, source, chunks, speech };
     $('record').textContent = '■ Stop and publish';
     $('record').className = 'rec';
   } catch (err) {
@@ -164,18 +168,43 @@ $('record').onclick = async () => {
   }
 };
 
+/** Chrome/Edge ship SpeechRecognition; elsewhere we just fall back to the server. */
+function startSpeech() {
+  const Impl = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!Impl) return null;
+  const rec = new Impl();
+  rec.continuous = true;
+  rec.interimResults = false;
+  rec.lang = 'en-US';
+  rec.text = '';
+  rec.onresult = (e) => {
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      if (e.results[i].isFinal) rec.text += e.results[i][0].transcript + ' ';
+    }
+  };
+  rec.onerror = () => {};
+  try { rec.start(); } catch { return null; }
+  return rec;
+}
+
 async function stopRecording() {
-  const { stream, ctx, node, source, chunks } = recorder;
+  const { stream, ctx, node, source, chunks, speech } = recorder;
   node.disconnect(); source.disconnect();
   stream.getTracks().forEach((t) => t.stop());
   const rate = ctx.sampleRate;
   await ctx.close();
+  if (speech) { try { speech.stop(); } catch {} }
+  // Give any trailing result a moment to land before we read .text
+  await new Promise((r) => setTimeout(r, 350));
+  const transcript = (speech?.text || '').trim();
   recorder = null;
   $('record').textContent = 'Publishing…';
   $('record').className = 'primary';
 
   const wav = encodeWav(downsample(flatten(chunks), rate, 16000), 16000);
-  const res = await fetch('/api/murmur?phone=' + encodeURIComponent(phoneEl.value), {
+  const url = '/api/murmur?phone=' + encodeURIComponent(phoneEl.value)
+    + (transcript ? '&transcript=' + encodeURIComponent(transcript) : '');
+  const res = await fetch(url, {
     method: 'POST', headers: { 'Content-Type': 'audio/wav' }, body: wav,
   });
   const body = await res.json();

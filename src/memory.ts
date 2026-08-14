@@ -48,6 +48,13 @@ export interface PublishInput {
   caller: Caller;
   wav: Buffer;
   parentId?: ObjectId | null;
+  /**
+   * Transcript captured on the client (the browser's own speech recognition).
+   * Saves a round trip and, more importantly, means the web demo needs no
+   * transcription vendor at all — the words never leave the caller's machine
+   * except as text they already chose to publish.
+   */
+  transcript?: string;
 }
 
 /**
@@ -55,7 +62,12 @@ export interface PublishInput {
  * caller's long-term interest vector. Everything that persists is derived from
  * the anonymized audio; the original never reaches disk.
  */
-export async function publishPost({ caller, wav, parentId = null }: PublishInput): Promise<Post> {
+export async function publishPost({
+  caller,
+  wav,
+  parentId = null,
+  transcript: clientTranscript,
+}: PublishInput): Promise<Post> {
   const { wav: cleaned, method } = await anonymize(wav, caller.voiceSeed);
 
   let durationSec = 0;
@@ -66,7 +78,7 @@ export async function publishPost({ caller, wav, parentId = null }: PublishInput
     /* duration is cosmetic — never block a post on it */
   }
 
-  const transcript = await transcribe(cleaned);
+  const transcript = clientTranscript?.trim() || (await transcribe(cleaned));
 
   // Store the anonymized audio in GridFS so the entire app — blobs included —
   // lives in Atlas. No object store to configure, nothing to leak.

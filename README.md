@@ -52,6 +52,11 @@ npm run dev             # http://localhost:3000
 The web app at `/` is a full demo on its own — record from your mic, and it runs the
 identical pipeline a phone call does. No Twilio needed to see the loop work.
 
+Transcription has no hard dependency: in Chrome the page recognizes speech locally and
+publishes only the resulting text, so the loop is complete with just Atlas and Voyage.
+Set `FIREWORKS_API_KEY` (or `OPENAI_API_KEY`) to transcribe server-side instead — which
+the phone line needs, since there's no browser on a phone call.
+
 ### Adding the phone line
 
 ```bash

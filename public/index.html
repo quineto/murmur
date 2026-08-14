@@ -108,7 +108,7 @@ function card(p) {
   return `<div class="card">
     <div class="meta"><span class="handle">${p.handle}</span><span>${when}</span>
       <span>${p.durationSec || 0}s</span>${score}</div>
-    <audio controls preload="none" src="/audio/${p.audioFileId}.wav"></audio>
+    <audio controls preload="metadata" src="/audio/${p.audioFileId}.wav"></audio>
     <div class="txt">${p.transcript ? escapeHtml(p.transcript) : '<i style="color:#8b90a0">no transcript</i>'}</div>
   </div>`;
 }

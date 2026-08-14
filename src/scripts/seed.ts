@@ -10,7 +10,7 @@ import { audioBucket, callers, close, connect, posts, ObjectId, type Post } from
 import { personaFor, pseudonymId } from '../identity.js';
 import { embed, normalize } from '../voyage.js';
 import { encodeWav } from '../audio.js';
-import { topicsFrom } from '../memory.js';
+import { quoteFrom, topicsFrom } from '../memory.js';
 
 const SEEDS: { phone: string; lines: string[] }[] = [
   {
@@ -70,13 +70,32 @@ function placeholderAudio(seed: number, seconds = 3): Buffer {
   return encodeWav({ samples, sampleRate });
 }
 
+// Clear any previous seed first — otherwise a re-run (or a run that died partway
+// through on a rate limit) leaves duplicate murmurs on the wall.
+const seedIds = SEEDS.map((s) => pseudonymId(s.phone));
+const stale = await posts().find({ callerId: { $in: seedIds } }).toArray();
+for (const doc of stale) {
+  await audioBucket().delete(doc.audioFileId).catch(() => {}); // file may already be gone
+}
+if (stale.length > 0) {
+  await posts().deleteMany({ callerId: { $in: seedIds } });
+  console.log(`cleared ${stale.length} murmur(s) from a previous seed`);
+}
+
+// One batched embed call for every line in the file. On the free tier this is
+// the difference between 1 request and 5 — i.e. between working and 429.
+const allLines = SEEDS.flatMap((s) => s.lines);
+console.log(`embedding ${allLines.length} lines in a single Voyage request…`);
+const allVectors = await embed(allLines, 'document');
+const vectorFor = new Map(allLines.map((line, i) => [line, allVectors[i]]));
+
 let created = 0;
 const now = Date.now();
 
 for (const { phone, lines } of SEEDS) {
   const id = pseudonymId(phone);
   const { handle, voiceSeed } = personaFor(id);
-  const vectors = await embed(lines, 'document');
+  const vectors = lines.map((line) => vectorFor.get(line)!);
 
   await callers().updateOne(
     { _id: id },
@@ -86,6 +105,7 @@ for (const { phone, lines } of SEEDS) {
         voiceSeed,
         lastSeenAt: new Date(),
         lastTopics: topicsFrom(lines.join(' ')),
+        lastQuote: quoteFrom(lines[lines.length - 1]),
         interestEmbedding: normalize(
           vectors[0].map((_, i) => vectors.reduce((sum, v) => sum + v[i], 0) / vectors.length),
         ),

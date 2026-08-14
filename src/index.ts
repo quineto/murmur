@@ -24,6 +24,7 @@ const server = await connect().then(() =>
   app.listen(config.port, () => {
     console.log(`\n  Murmur listening on http://localhost:${config.port}`);
     console.log(`  public url        ${config.publicUrl}`);
+    console.log(`  embeddings        ${capabilities.embeddings ? 'voyage' : 'OFF — set VOYAGE_API_KEY'}`);
     console.log(`  transcription     ${capabilities.transcription}`);
     console.log(`  anonymizer        ${capabilities.anonymizer}`);
     console.log(`  telephony         ${capabilities.telephony ? 'twilio' : 'off (web demo only)'}`);

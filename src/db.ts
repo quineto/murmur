@@ -13,6 +13,8 @@ export interface Caller {
   /** The persistent context vector: an EMA of everything this caller has ever said. */
   interestEmbedding?: number[];
   lastTopics: string[];
+  /** Opening words of their most recent murmur, quoted back on the next call. */
+  lastQuote?: string;
   heardPostIds: ObjectId[];
 }
 
@@ -23,7 +25,8 @@ export interface Post {
   audioFileId: ObjectId;    // GridFS id of the ANONYMIZED audio
   durationSec: number;
   transcript: string;
-  embedding: number[];
+  /** Omitted when there is no transcript to embed — see publishPost. */
+  embedding?: number[];
   parentId: ObjectId | null;
   replyCount: number;
   playCount: number;

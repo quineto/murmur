@@ -127,7 +127,7 @@ async function load(which) {
       <b>What the line remembers about you</b><br/>
       ${r.caller.callCount} call(s) · ${r.caller.postCount} murmur(s) ·
       ${r.caller.hasMemory ? 'interest vector built' : 'no memory yet — leave a murmur'}
-      ${r.caller.lastTopics?.length ? '<br/>Recent themes: <b>' + r.caller.lastTopics.join(', ') + '</b>' : ''}
+      ${r.caller.lastQuote ? '<br/>Last time you said: <b>“' + escapeHtml(r.caller.lastQuote) + '…”</b>' : ''}
     </div>`;
     list.innerHTML = r.picks.length ? r.picks.map(card).join('') :
       '<div class="empty">Nothing matched yet. Record a murmur, then come back.</div>';

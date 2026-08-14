@@ -81,9 +81,10 @@ export async function publishPost({ caller, wav, parentId = null }: PublishInput
       .on('error', reject);
   });
 
-  const embedding = transcript
-    ? normalize(await embedOne(transcript, 'document'))
-    : new Array(config.voyageDims).fill(0);
+  // No transcript means nothing to embed. Leave the field off entirely rather
+  // than writing a zero vector — a zero vector has no meaningful cosine
+  // similarity and would sit in the index poisoning every search.
+  const embedding = transcript ? normalize(await embedOne(transcript, 'document')) : undefined;
 
   const post: Post = {
     callerId: caller._id,
@@ -105,13 +106,14 @@ export async function publishPost({ caller, wav, parentId = null }: PublishInput
   }
 
   // This is the persistent context: fold what they just said into who they are.
-  if (transcript) {
+  if (transcript && embedding) {
     await callers().updateOne(
       { _id: caller._id },
       {
         $set: {
           interestEmbedding: blend(caller.interestEmbedding, embedding),
           lastTopics: topicsFrom(transcript),
+          lastQuote: quoteFrom(transcript),
         },
         $inc: { postCount: 1 },
       },
@@ -163,7 +165,32 @@ export async function recommendFor(caller: Caller, limit = 5): Promise<Recommend
     ])
     .toArray();
 
-  return results.filter((p) => !heard.has(String(p._id))).slice(0, limit);
+  return diversify(results.filter((p) => !heard.has(String(p._id))), limit);
+}
+
+/**
+ * Prefer one murmur per pseudonym before repeating anyone. Pure relevance tends
+ * to stack the same voice two or three deep, which makes a personal feed sound
+ * like one person shouting.
+ */
+function diversify(ranked: Recommendation[], limit: number): Recommendation[] {
+  const picked: Recommendation[] = [];
+  const seenCallers = new Set<string>();
+
+  for (const post of ranked) {
+    if (picked.length >= limit) break;
+    if (seenCallers.has(post.callerId)) continue;
+    seenCallers.add(post.callerId);
+    picked.push(post);
+  }
+
+  // Backfill with the strongest leftovers if there weren't enough distinct voices.
+  for (const post of ranked) {
+    if (picked.length >= limit) break;
+    if (!picked.includes(post)) picked.push(post);
+  }
+
+  return picked;
 }
 
 /** Free-text semantic search, used by the web feed. */
@@ -204,7 +231,33 @@ const STOPWORDS = new Set([
   'while', 'with', 'would', 'your', 'know', 'think', 'going', 'gonna', 'yeah',
 ]);
 
-/** Cheap keyword pull so the greeting can say "last time you mentioned X". */
+/**
+ * The opening clause of a murmur, cleaned up enough to be read aloud.
+ * Quoting someone's own words back is far more striking on a phone call than a
+ * keyword list — and it needs no NLP to sound human.
+ */
+export function quoteFrom(text: string, maxWords = 18): string {
+  const clean = text.trim();
+
+  // Prefer a whole sentence — a quote that stops mid-clause sounds broken when
+  // a synthetic voice reads it back.
+  const firstSentence = clean.match(/^[^.!?]+[.!?]/)?.[0]?.trim();
+  if (firstSentence && firstSentence.split(/\s+/).length <= maxWords) {
+    return firstSentence.replace(/[.!?]+$/, '');
+  }
+
+  const words = clean.split(/\s+/);
+  if (words.length <= maxWords) return clean.replace(/[.!?]+$/, '');
+
+  // Otherwise cut at the last comma or clause break inside the budget so the
+  // fragment still lands somewhere natural.
+  const budget = words.slice(0, maxWords).join(' ');
+  const lastBreak = Math.max(budget.lastIndexOf(','), budget.lastIndexOf(';'));
+  const cut = lastBreak > budget.length * 0.5 ? budget.slice(0, lastBreak) : budget;
+  return cut.replace(/[,;:.\s]+$/, '');
+}
+
+/** Cheap keyword pull, kept for the web UI's theme chips. */
 export function topicsFrom(text: string, limit = 3): string[] {
   const counts = new Map<string, number>();
   for (const word of text.toLowerCase().match(/[a-z][a-z'-]{3,}/g) || []) {

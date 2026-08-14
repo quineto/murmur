@@ -29,9 +29,10 @@ router.post('/incoming', async (req: Request, res: Response) => {
   const from = String(req.body.From || 'unknown');
   const { caller, returning } = await identifyCaller(from);
 
-  if (returning && caller.lastTopics.length > 0) {
-    vr.say(SAY,
-      `Welcome back, ${caller.handle}. Last time you were talking about ${caller.lastTopics.join(', ')}.`);
+  if (returning && caller.lastQuote) {
+    vr.say(SAY, `Welcome back, ${caller.handle}.`);
+    vr.pause({ length: 1 });
+    vr.say(SAY, `Last time, you told me: ${caller.lastQuote}.`);
   } else if (returning) {
     vr.say(SAY, `Welcome back, ${caller.handle}.`);
   } else {

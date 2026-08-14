@@ -60,6 +60,7 @@ router.get('/for-me', async (req: Request, res: Response) => {
       callCount: caller.callCount,
       postCount: caller.postCount,
       lastTopics: caller.lastTopics,
+      lastQuote: caller.lastQuote || null,
       hasMemory: Boolean(caller.interestEmbedding),
       returning,
     },
